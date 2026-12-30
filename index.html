@@ -487,101 +487,7 @@
                 }
             }
 
-            // Launch whistle + pop helper (uses your existing AudioContext if available)
-function getFireworkAudioContext() {
-    if (typeof audioCtx !== 'undefined' && audioCtx) return audioCtx;
-    if (typeof soundCtx !== 'undefined' && soundCtx) return soundCtx;
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return null;
-    if (!window.__asteroidAudioCtx) window.__asteroidAudioCtx = new Ctx();
-    return window.__asteroidAudioCtx;
-}
-
-function playLaunchWhistle(durationSec = 1.15, pitchScale = 1) {
-    if (typeof isSoundEnabled !== 'undefined' && !isSoundEnabled) return null;
-
-    const ctxAudio = getFireworkAudioContext();
-    if (!ctxAudio || ctxAudio.state === 'suspended') return null;
-
-    const now = ctxAudio.currentTime;
-    const masterGain = ctxAudio.createGain();
-    masterGain.gain.setValueAtTime(0.0001, now);
-    masterGain.gain.linearRampToValueAtTime(0.9, now + Math.min(0.12, durationSec * 0.15));
-    masterGain.gain.setValueAtTime(0.85, now + durationSec * 0.72);
-    masterGain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
-    masterGain.connect(ctxAudio.destination);
-
-    // 1) 슈우우우-: 공기 마찰 노이즈 + 상승 밴드패스 필터
-    const bufferSize = Math.max(1, Math.floor(ctxAudio.sampleRate * (durationSec + 0.08)));
-    const noiseBuffer = ctxAudio.createBuffer(1, bufferSize, ctxAudio.sampleRate);
-    const data = noiseBuffer.getChannelData(0);
-    let lastOut = 0;
-    for (let i = 0; i < bufferSize; i++) {
-        const white = Math.random() * 2 - 1;
-        // 약간 부드러운 핑크/브라운 성향 노이즈
-        lastOut = (lastOut + 0.08 * white) / 1.08;
-        data[i] = lastOut * 2.4;
-    }
-
-    const noise = ctxAudio.createBufferSource();
-    noise.buffer = noiseBuffer;
-
-    const bandpass = ctxAudio.createBiquadFilter();
-    bandpass.type = 'bandpass';
-    bandpass.Q.setValueAtTime(2.6, now);
-    bandpass.frequency.setValueAtTime(550 * pitchScale, now);
-    bandpass.frequency.exponentialRampToValueAtTime(2600 * pitchScale, now + durationSec * 0.92);
-
-    const noiseGain = ctxAudio.createGain();
-    noiseGain.gain.setValueAtTime(0.16, now);
-    noiseGain.gain.exponentialRampToValueAtTime(0.05, now + durationSec);
-
-    noise.connect(bandpass).connect(noiseGain).connect(masterGain);
-
-    // 2) 피유우우-: 얇게 얹는 짧은 글라이드 톤 (전자음 느낌 방지용으로 낮게)
-    const osc = ctxAudio.createOscillator();
-    const oscFilter = ctxAudio.createBiquadFilter();
-    const oscGain = ctxAudio.createGain();
-
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(980 * pitchScale, now);
-    osc.frequency.exponentialRampToValueAtTime(420 * pitchScale, now + durationSec * 0.65);
-    osc.frequency.exponentialRampToValueAtTime(1450 * pitchScale, now + durationSec * 0.96);
-
-    oscFilter.type = 'lowpass';
-    oscFilter.frequency.setValueAtTime(1800, now);
-
-    oscGain.gain.setValueAtTime(0.0001, now);
-    oscGain.gain.exponentialRampToValueAtTime(0.014, now + durationSec * 0.25);
-    oscGain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
-
-    osc.connect(oscFilter).connect(oscGain).connect(masterGain);
-
-    noise.start(now);
-    osc.start(now);
-    noise.stop(now + durationSec + 0.04);
-    osc.stop(now + durationSec + 0.04);
-
-    return {
-        osc,
-        noise,
-        gain: masterGain,
-        ctxAudio
-    };
-}
-
-function stopLaunchWhistle(whistle) {
-    if (!whistle) return;
-    try {
-        const t = whistle.ctxAudio.currentTime;
-        whistle.gain.gain.cancelScheduledValues(t);
-        whistle.gain.gain.setValueAtTime(Math.max(0.0001, whistle.gain.gain.value), t);
-        whistle.gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
-        whistle.osc.stop(t + 0.05);
-    } catch (_) {}
-}
-
-// Firework Rocket Class
+// Firework Rocket Class (launch sound removed; pop sound kept on explosion)
 class Rocket {
     constructor(startX, targetY, palette) {
         this.x = startX;
@@ -594,11 +500,6 @@ class Rocket {
         this.palette = palette || FIREWORK_PALETTES[Math.floor(Math.random() * FIREWORK_PALETTES.length)];
         this.trail = [];
         this.exploded = false;
-
-        // Estimate flight duration (frames -> seconds) for "피이이이-" rise
-        const estFrames = Math.max(35, Math.min(120, Math.abs(this.vy) / this.gravity));
-        const pitchScale = 0.92 + Math.random() * 0.18;
-        this.whistle = playLaunchWhistle(estFrames / 60, pitchScale);
     }
 
     update() {
@@ -610,7 +511,6 @@ class Rocket {
         this.vy += this.gravity;
 
         if (this.vy >= -0.55 || this.y <= this.targetY) {
-            stopLaunchWhistle(this.whistle);
             this.explode();
             this.exploded = true;
         }
