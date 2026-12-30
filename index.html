@@ -320,9 +320,9 @@
         </button>
 
         <!-- Test Celebration / Back to Countdown Toggle -->
-        <button id="preview-toggle-btn" type="button"
+        <button id="preview10btn" type="button"
             class="px-3.5 py-2 rounded-full bg-slate-900/70 border border-slate-400/25 text-[11px] font-medium tracking-wider text-slate-200 hover:bg-slate-800/90 hover:border-amber-200/50 transition-all backdrop-blur-md cursor-pointer">
-            미리보기
+            10초 미리보기
         </button>
     </div>
 
@@ -351,7 +351,7 @@
             const elMinutes = document.getElementById('minutes');
             const elSeconds = document.getElementById('seconds');
 
-            const previewBtn = document.getElementById('preview-toggle-btn');
+            const previewBtn = document.getElementById('preview10btn');
             const soundBtn = document.getElementById('sound-toggle-btn');
             const iconMuted = document.getElementById('icon-muted');
             const iconUnmuted = document.getElementById('icon-unmuted');
@@ -362,6 +362,69 @@
             let isSoundEnabled = false;
             let lastSecondBeeped = -1;
             let audioCtx = null;
+            let previewOffsetMs = null;
+            let previewTimerId = null;
+            let previewStartedAt = 0;
+
+            //
+            function getCountdownNow() {
+                if (previewOffsetMs === null) return Date.now();
+                return Date.now() + previewOffsetMs;
+            }
+
+            function stopCountdownPreview() {
+                if (previewTimerId) {
+                    clearInterval(previewTimerId);
+                    previewTimerId = null;
+                }
+                previewOffsetMs = null;
+                if (typeof isCelebrating !== 'undefined') {
+                    // 실제 시간이 이미 지났는지 여부에 맞춰 복구
+                    isCelebrating = Date.now() >= TARGET_TIME;
+                }
+                if (typeof updateCountdown === 'function') {
+                    updateCountdown();
+                }
+            }
+
+            function startTenSecondPreview() {
+                stopCountdownPreview();
+
+                const previewDurationMs = 15000; // 10초 카운트다운 + 5초 불꽃놀이 확인
+                previewStartedAt = Date.now();
+                // 지금 당장 남은 시간이 10.2초가 되도록 오프셋 설정
+                previewOffsetMs = (TARGET_TIME - 10200) - previewStartedAt;
+
+                if (typeof isCelebrating !== 'undefined') {
+                    isCelebrating = false;
+                }
+
+                const tick = () => {
+                    const now = getCountdownNow();
+                    const remainingMs = TARGET_TIME - now;
+
+                    if (typeof updateCountdown === 'function') {
+                        updateCountdown(remainingMs);
+                    }
+
+                    if (remainingMs <= 0 && typeof isCelebrating !== 'undefined' && !isCelebrating) {
+                        isCelebrating = true;
+                        if (typeof launchSalvo === 'function') {
+                            launchSalvo(3);
+                        }
+                    }
+
+                    if (Date.now() - previewStartedAt >= previewDurationMs) {
+                        stopCountdownPreview();
+                    }
+                };
+
+                tick();
+                previewTimerId = setInterval(tick, 100);
+            }
+
+            document.getElementById('preview10Btn')?.addEventListener('click', startTenSecondPreview);
+            //
 
             // --- 4. Web Audio Synthesizer (Zero External Files) ---
             function ensureAudioContext() {
@@ -696,42 +759,58 @@ function renderLoop(now) {
 
 
             // --- 6. Mode Transitions ---
-            function enterCelebrationMode(fromPreview = false) {
-                if (isCelebrating) return;
-                isCelebrating = true;
-                isPreviewMode = fromPreview;
+function enterCelebrationMode(fromPreview = false) {
+    if (isCelebrating) return;
+    isCelebrating = true;
+    isPreviewMode = fromPreview;
+    lastSecondBeeped = null;
 
-                skyBackdrop.classList.add('celebrating');
-                asteroidHeader.classList.add('celebrating');
+    skyBackdrop.classList.add('celebrating');
+    asteroidHeader.classList.add('celebrating');
 
-                countdownStage.classList.remove('stage-visible');
-                countdownStage.classList.add('stage-hidden');
+    countdownStage.classList.remove('stage-visible');
+    countdownStage.classList.add('stage-hidden');
 
-                setTimeout(() => {
-                    celebrationStage.classList.remove('stage-hidden');
-                    celebrationStage.classList.add('stage-visible');
-                }, 280);
+    setTimeout(() => {
+        celebrationStage.classList.remove('stage-hidden');
+        celebrationStage.classList.add('stage-visible');
+    }, 280);
 
-                previewBtn.textContent = '카운트다운으로 돌아가기';
-                launchSalvo(4);
-            }
+    previewBtn.textContent = '카운트다운으로 돌아가기';
+    launchSalvo(4);
+}
 
-            function exitPreviewMode() {
-                isCelebrating = false;
-                isPreviewMode = false;
+function exitPreviewMode() {
+    if (typeof previewTimerId !== 'undefined' && previewTimerId) {
+        clearInterval(previewTimerId);
+        previewTimerId = null;
+    }
+    previewOffsetMs = null;
+    lastSecondBeeped = null;
 
-                skyBackdrop.classList.remove('celebrating');
-                asteroidHeader.classList.remove('celebrating');
+    // 실제 2027년 정각이 지난 뒤에는 카운트다운 화면으로 되돌리지 않음
+    if (Date.now() >= TARGET_TIMESTAMP) {
+        isPreviewMode = false;
+        isCelebrating = true;
+        previewBtn.textContent = '2027년 새해 진행 중';
+        return;
+    }
 
-                celebrationStage.classList.remove('stage-visible');
-                celebrationStage.classList.add('stage-hidden');
+    isCelebrating = false;
+    isPreviewMode = false;
 
-                countdownStage.classList.remove('stage-hidden');
-                countdownStage.classList.add('stage-visible');
+    skyBackdrop.classList.remove('celebrating');
+    asteroidHeader.classList.remove('celebrating');
 
-                previewBtn.textContent = '미리보기';
-                updateCountdown();
-            }
+    celebrationStage.classList.remove('stage-visible');
+    celebrationStage.classList.add('stage-hidden');
+
+    countdownStage.classList.remove('stage-hidden');
+    countdownStage.classList.add('stage-visible');
+
+    previewBtn.textContent = '10초 미리보기';
+    updateCountdown();
+}
 
             // --- 7. Countdown Ticker ---
             function pad(n) {
@@ -741,10 +820,15 @@ function renderLoop(now) {
             function updateCountdown() {
                 if (isPreviewMode) return;
 
-                const now = Date.now();
+                const now = getCountdownNow(); // 기존: const now = Date.now();
                 const diff = TARGET_TIMESTAMP - now;
 
                 if (diff <= 0) {
+                    if (typeof previewTimerId !== 'undefined' && previewTimerId) {
+                        clearInterval(previewTimerId);
+                        previewTimerId = null;
+                        previewOffsetMs = null;
+                    }
                     enterCelebrationMode(false);
                     return;
                 }
