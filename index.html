@@ -487,207 +487,265 @@
                 }
             }
 
-            // Firework Rocket Class
-            class Rocket {
-                constructor(startX, targetY, palette) {
-                    this.x = startX;
-                    this.y = height + 10;
-                    this.targetY = targetY;
-                    this.vx = (Math.random() - 0.5) * 1.8;
-                    const distance = this.y - this.targetY;
-                    // Smooth launch speed calibrated to reach targetY
-                    this.vy = -Math.sqrt(2 * 0.085 * distance) * (0.98 + Math.random() * 0.06);
-                    this.palette = palette || FIREWORK_PALETTES[Math.floor(Math.random() * FIREWORK_PALETTES.length)];
-                    this.trail = [];
-                    this.exploded = false;
-                }
+            // Launch whistle + pop helper (uses your existing AudioContext if available)
+function getFireworkAudioContext() {
+    if (typeof audioCtx !== 'undefined' && audioCtx) return audioCtx;
+    if (typeof soundCtx !== 'undefined' && soundCtx) return soundCtx;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    if (!window.__asteroidAudioCtx) window.__asteroidAudioCtx = new Ctx();
+    return window.__asteroidAudioCtx;
+}
 
-                update() {
-                    this.trail.push({ x: this.x, y: this.y });
-                    if (this.trail.length > 10) this.trail.shift();
+function playLaunchWhistle(durationSec = 1.15, pitchScale = 1) {
+    if (typeof isSoundEnabled !== 'undefined' && !isSoundEnabled) return null;
 
-                    this.x += this.vx;
-                    this.y += this.vy;
-                    this.vy += 0.085; // gravity
+    const ctxAudio = getFireworkAudioContext();
+    if (!ctxAudio || ctxAudio.state === 'suspended') return null;
 
-                    if (this.vy >= -0.8 || this.y <= this.targetY) {
-                        this.explode();
-                        this.exploded = true;
-                    }
-                }
+    const now = ctxAudio.currentTime;
+    const osc = ctxAudio.createOscillator();
+    const gain = ctxAudio.createGain();
 
-                draw() {
-                    ctx.save();
-                    for (let i = 0; i < this.trail.length; i++) {
-                        const pt = this.trail[i];
-                        const ratio = (i + 1) / this.trail.length;
-                        ctx.beginPath();
-                        ctx.arc(pt.x, pt.y, 1.8 * ratio, 0, Math.PI * 2);
-                        ctx.fillStyle = `rgba(255, 232, 185, ${ratio * 0.7})`;
-                        ctx.fill();
-                    }
-                    ctx.beginPath();
-                    ctx.arc(this.x, this.y, 2.2, 0, Math.PI * 2);
-                    ctx.fillStyle = '#fff9eb';
-                    ctx.shadowBlur = 12;
-                    ctx.shadowColor = '#f5cb7d';
-                    ctx.fill();
-                    ctx.restore();
-                }
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(480 * pitchScale, now);
+    osc.frequency.exponentialRampToValueAtTime(1900 * pitchScale, now + durationSec * 0.94);
 
-                explode() {
-                    const count = 68 + Math.floor(Math.random() * 48);
-                    const isRing = Math.random() > 0.72;
-                    playFireworkPop(0.6 + Math.random() * 0.5);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.038, now + durationSec * 0.45);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
 
-                    for (let i = 0; i < count; i++) {
-                        const angle = isRing
-                            ? (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.08
-                            : Math.random() * Math.PI * 2;
-                        const speed = isRing
-                            ? 3.8 + Math.random() * 1.4
-                            : Math.pow(Math.random(), 0.55) * 5.8 + 0.8;
-                        const color = this.palette[Math.floor(Math.random() * this.palette.length)];
+    osc.connect(gain).connect(ctxAudio.destination);
+    osc.start(now);
+    osc.stop(now + durationSec + 0.03);
 
-                        particles.push(new Particle(this.x, this.y, angle, speed, color));
-                    }
-                }
+    return { osc, gain, ctxAudio };
+}
+
+function stopLaunchWhistle(whistle) {
+    if (!whistle) return;
+    try {
+        const t = whistle.ctxAudio.currentTime;
+        whistle.gain.gain.cancelScheduledValues(t);
+        whistle.gain.gain.setValueAtTime(Math.max(0.0001, whistle.gain.gain.value), t);
+        whistle.gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
+        whistle.osc.stop(t + 0.05);
+    } catch (_) {}
+}
+
+// Firework Rocket Class
+class Rocket {
+    constructor(startX, targetY, palette) {
+        this.x = startX;
+        this.y = height + 10;
+        this.targetY = targetY;
+        this.vx = (Math.random() - 0.5) * 1.2;
+        this.gravity = 0.048; // slower ascent gravity
+        const distance = this.y - this.targetY;
+        this.vy = -Math.sqrt(2 * this.gravity * distance) * (0.98 + Math.random() * 0.05);
+        this.palette = palette || FIREWORK_PALETTES[Math.floor(Math.random() * FIREWORK_PALETTES.length)];
+        this.trail = [];
+        this.exploded = false;
+
+        // Estimate flight duration (frames -> seconds) for "피이이이-" rise
+        const estFrames = Math.max(35, Math.min(120, Math.abs(this.vy) / this.gravity));
+        const pitchScale = 0.92 + Math.random() * 0.18;
+        this.whistle = playLaunchWhistle(estFrames / 60, pitchScale);
+    }
+
+    update() {
+        this.trail.push({ x: this.x, y: this.y });
+        if (this.trail.length > 20) this.trail.shift();
+
+        this.x += this.vx;
+        this.y += this.vy;
+        this.vy += this.gravity;
+
+        if (this.vy >= -0.55 || this.y <= this.targetY) {
+            stopLaunchWhistle(this.whistle);
+            this.explode();
+            this.exploded = true;
+        }
+    }
+
+    draw() {
+        ctx.save();
+        for (let i = 0; i < this.trail.length; i++) {
+            const pt = this.trail[i];
+            const ratio = (i + 1) / this.trail.length;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, 2.0 * ratio, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(255, 232, 185, ${ratio * 0.72})`;
+            ctx.fill();
+        }
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, 2.4, 0, Math.PI * 2);
+        ctx.fillStyle = '#fff9eb';
+        ctx.shadowBlur = 14;
+        ctx.shadowColor = '#f5cb7d';
+        ctx.fill();
+        ctx.restore();
+    }
+
+    explode() {
+        const count = 68 + Math.floor(Math.random() * 48);
+        const isRing = Math.random() > 0.72;
+        if (
+            typeof playFireworkPop === 'function' &&
+            (typeof isSoundEnabled === 'undefined' || isSoundEnabled)
+        ) {
+            playFireworkPop(0.75 + Math.random() * 0.35);
+        }
+
+        for (let i = 0; i < count; i++) {
+            const angle = isRing
+                ? (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.08
+                : Math.random() * Math.PI * 2;
+            const speed = isRing
+                ? 3.2 + Math.random() * 1.1
+                : Math.pow(Math.random(), 0.55) * 4.6 + 0.7;
+            const color = this.palette[Math.floor(Math.random() * this.palette.length)];
+
+            particles.push(new Particle(this.x, this.y, angle, speed, color));
+        }
+    }
+}
+
+// Firework Spark Particle Class
+class Particle {
+    constructor(x, y, angle, speed, color) {
+        this.x = x;
+        this.y = y;
+        this.vx = Math.cos(angle) * speed;
+        this.vy = Math.sin(angle) * speed;
+        this.color = color;
+        this.alpha = 1;
+        this.decay = Math.random() * 0.007 + 0.0055; // slower fade
+        this.friction = 0.974;
+        this.gravity = 0.03;
+        this.size = Math.random() * 2 + 1.1;
+        this.trail = [];
+        this.shimmer = Math.random() > 0.55;
+    }
+
+    update() {
+        this.trail.push({ x: this.x, y: this.y });
+        if (this.trail.length > 9) this.trail.shift();
+
+        this.vx *= this.friction;
+        this.vy *= this.friction;
+        this.vy += this.gravity;
+        this.x += this.vx;
+        this.y += this.vy;
+        this.alpha -= this.decay;
+    }
+
+    draw() {
+        if (this.alpha <= 0) return;
+        const flicker = this.shimmer ? (0.72 + Math.random() * 0.28) : 1;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, this.alpha * flicker);
+
+        if (this.trail.length > 1) {
+            ctx.beginPath();
+            ctx.moveTo(this.trail[0].x, this.trail[0].y);
+            for (let i = 1; i < this.trail.length; i++) {
+                ctx.lineTo(this.trail[i].x, this.trail[i].y);
             }
+            ctx.strokeStyle = this.color;
+            ctx.lineWidth = this.size * 0.85;
+            ctx.lineCap = 'round';
+            ctx.stroke();
+        }
 
-            // Firework Spark Particle Class
-            class Particle {
-                constructor(x, y, angle, speed, color) {
-                    this.x = x;
-                    this.y = y;
-                    this.vx = Math.cos(angle) * speed;
-                    this.vy = Math.sin(angle) * speed;
-                    this.color = color;
-                    this.alpha = 1;
-                    this.decay = Math.random() * 0.011 + 0.008;
-                    this.friction = 0.968;
-                    this.gravity = 0.042;
-                    this.size = Math.random() * 2 + 1.1;
-                    this.trail = [];
-                    this.shimmer = Math.random() > 0.55;
-                }
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+        ctx.fillStyle = this.color;
+        ctx.fill();
+        ctx.restore();
+    }
+}
 
-                update() {
-                    this.trail.push({ x: this.x, y: this.y });
-                    if (this.trail.length > 6) this.trail.shift();
+let fireworkSpawnTimer = 0;
 
-                    this.vx *= this.friction;
-                    this.vy *= this.friction;
-                    this.vy += this.gravity;
-                    this.x += this.vx;
-                    this.y += this.vy;
-                    this.alpha -= this.decay;
-                }
+function launchSalvo(count = 3) {
+    for (let i = 0; i < count; i++) {
+        const startX = width * (0.18 + Math.random() * 0.64);
+        const targetY = height * (0.14 + Math.random() * 0.34);
+        setTimeout(() => {
+            rockets.push(new Rocket(startX, targetY));
+        }, i * 680 + Math.random() * 260);
+    }
+}
 
-                draw() {
-                    if (this.alpha <= 0) return;
-                    const flicker = this.shimmer ? (0.72 + Math.random() * 0.28) : 1;
-                    ctx.save();
-                    ctx.globalAlpha = Math.max(0, this.alpha * flicker);
+function renderLoop(now) {
+    ctx.clearRect(0, 0, width, height);
 
-                    if (this.trail.length > 1) {
-                        ctx.beginPath();
-                        ctx.moveTo(this.trail[0].x, this.trail[0].y);
-                        for (let i = 1; i < this.trail.length; i++) {
-                            ctx.lineTo(this.trail[i].x, this.trail[i].y);
-                        }
-                        ctx.strokeStyle = this.color;
-                        ctx.lineWidth = this.size * 0.85;
-                        ctx.lineCap = 'round';
-                        ctx.stroke();
-                    }
+    // Draw twinkling stars
+    for (let i = 0; i < stars.length; i++) {
+        const s = stars[i];
+        const twinkle = Math.sin(now * 0.001 * (s.twinkleSpeed * 60) + s.phase) * 0.5 + 0.5;
+        const alpha = s.baseAlpha * (0.45 + twinkle * 0.75);
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+        ctx.fillStyle = s.warm
+            ? `rgba(255, 232, 185, ${alpha})`
+            : `rgba(226, 232, 240, ${alpha})`;
+        ctx.fill();
+    }
 
-                    ctx.beginPath();
-                    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
-                    ctx.fillStyle = this.color;
-                    ctx.fill();
-                    ctx.restore();
-                }
+    // Draw slow-drifting faint bokeh particles
+    for (let i = 0; i < bokehs.length; i++) {
+        const b = bokehs[i];
+        b.x += b.vx;
+        b.y += b.vy;
+        if (b.y < -15) {
+            b.y = height + 15;
+            b.x = Math.random() * width;
+        }
+        if (b.x < -15) b.x = width + 15;
+        if (b.x > width + 15) b.x = -15;
+
+        const grad = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.radius * 3);
+        grad.addColorStop(0, `rgba(${b.color}, ${b.alpha})`);
+        grad.addColorStop(1, `rgba(${b.color}, 0)`);
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.radius * 3, 0, Math.PI * 2);
+        ctx.fillStyle = grad;
+        ctx.fill();
+    }
+
+    // Spawn continuous celebration fireworks (slower cadence)
+    if (isCelebrating) {
+        fireworkSpawnTimer++;
+        if (fireworkSpawnTimer >= 78) {
+            fireworkSpawnTimer = 0;
+            const batch = Math.random() > 0.78 ? 2 : 1;
+            for (let i = 0; i < batch; i++) {
+                const startX = width * (0.12 + Math.random() * 0.76);
+                const targetY = height * (0.12 + Math.random() * 0.36);
+                rockets.push(new Rocket(startX, targetY));
             }
+        }
+    }
 
-            let fireworkSpawnTimer = 0;
+    // Update & draw rockets
+    for (let i = rockets.length - 1; i >= 0; i--) {
+        rockets[i].update();
+        rockets[i].draw();
+        if (rockets[i].exploded) rockets.splice(i, 1);
+    }
 
-            function launchSalvo(count = 3) {
-                for (let i = 0; i < count; i++) {
-                    const startX = width * (0.18 + Math.random() * 0.64);
-                    const targetY = height * (0.14 + Math.random() * 0.34);
-                    setTimeout(() => {
-                        rockets.push(new Rocket(startX, targetY));
-                    }, i * 260 + Math.random() * 160);
-                }
-            }
+    // Update & draw firework particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+        particles[i].update();
+        particles[i].draw();
+        if (particles[i].alpha <= 0) particles.splice(i, 1);
+    }
 
-            function renderLoop(now) {
-                ctx.clearRect(0, 0, width, height);
+    requestAnimationFrame(renderLoop);
+}
 
-                // Draw twinkling stars
-                for (let i = 0; i < stars.length; i++) {
-                    const s = stars[i];
-                    const twinkle = Math.sin(now * 0.001 * (s.twinkleSpeed * 60) + s.phase) * 0.5 + 0.5;
-                    const alpha = s.baseAlpha * (0.45 + twinkle * 0.75);
-                    ctx.beginPath();
-                    ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
-                    ctx.fillStyle = s.warm
-                        ? `rgba(255, 232, 185, ${alpha})`
-                        : `rgba(226, 232, 240, ${alpha})`;
-                    ctx.fill();
-                }
-
-                // Draw slow-drifting faint bokeh particles
-                for (let i = 0; i < bokehs.length; i++) {
-                    const b = bokehs[i];
-                    b.x += b.vx;
-                    b.y += b.vy;
-                    if (b.y < -15) {
-                        b.y = height + 15;
-                        b.x = Math.random() * width;
-                    }
-                    if (b.x < -15) b.x = width + 15;
-                    if (b.x > width + 15) b.x = -15;
-
-                    const grad = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.radius * 3);
-                    grad.addColorStop(0, `rgba(${b.color}, ${b.alpha})`);
-                    grad.addColorStop(1, `rgba(${b.color}, 0)`);
-                    ctx.beginPath();
-                    ctx.arc(b.x, b.y, b.radius * 3, 0, Math.PI * 2);
-                    ctx.fillStyle = grad;
-                    ctx.fill();
-                }
-
-                // Spawn continuous celebration fireworks
-                if (isCelebrating) {
-                    fireworkSpawnTimer++;
-                    if (fireworkSpawnTimer >= 42) {
-                        fireworkSpawnTimer = 0;
-                        const batch = Math.random() > 0.65 ? 2 : 1;
-                        for (let i = 0; i < batch; i++) {
-                            const startX = width * (0.12 + Math.random() * 0.76);
-                            const targetY = height * (0.12 + Math.random() * 0.36);
-                            rockets.push(new Rocket(startX, targetY));
-                        }
-                    }
-                }
-
-                // Update & draw rockets
-                for (let i = rockets.length - 1; i >= 0; i--) {
-                    rockets[i].update();
-                    rockets[i].draw();
-                    if (rockets[i].exploded) rockets.splice(i, 1);
-                }
-
-                // Update & draw firework particles
-                for (let i = particles.length - 1; i >= 0; i--) {
-                    particles[i].update();
-                    particles[i].draw();
-                    if (particles[i].alpha <= 0) particles.splice(i, 1);
-                }
-
-                requestAnimationFrame(renderLoop);
-            }
 
             // --- 6. Mode Transitions ---
             function enterCelebrationMode(fromPreview = false) {
