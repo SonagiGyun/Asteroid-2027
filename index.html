@@ -457,7 +457,7 @@
 
                     if (lastSecondBeeped !== totalSeconds) {
                         lastSecondBeeped = totalSeconds;
-                        playCountdownTick(totalSeconds === 1);
+                        playCountdownTick(totalSeconds <= 5);
                     }
                     return;
                 }
