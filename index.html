@@ -556,6 +556,9 @@
             const bokehs = [];
             const rockets = [];
             const particles = [];
+            const shootingStars = [];
+            let shootingStarTimer = 0;
+            let nextShootingStarFrames = 480 + Math.floor(Math.random() * 480); // 약 8~16초 간격
 
             const FIREWORK_PALETTES = [
                 ['#fff8e7', '#f5cb7d', '#d4a24c', '#ffdfa0'],
@@ -729,6 +732,72 @@
                 }
             }
 
+            class ShootingStar {
+                constructor() {
+                    this.x = width * (0.15 + Math.random() * 0.7);
+                    this.y = height * (0.04 + Math.random() * 0.25);
+                    const angle = (Math.PI / 180) * (28 + Math.random() * 18); // 우하향 대각선
+                    const speed = 11 + Math.random() * 7;
+                    this.vx = Math.cos(angle) * speed;
+                    this.vy = Math.sin(angle) * speed;
+                    this.length = 80 + Math.random() * 90;
+                    this.life = 0;
+                    this.maxLife = 28 + Math.floor(Math.random() * 16);
+                    this.warm = Math.random() > 0.35;
+                }
+
+                update() {
+                    this.x += this.vx;
+                    this.y += this.vy;
+                    this.life++;
+                }
+
+                draw() {
+                    const progress = this.life / this.maxLife;
+                    if (progress >= 1) return;
+
+                    // 등장과 소멸을 부드럽게
+                    const alpha = progress < 0.2
+                        ? progress / 0.2
+                        : Math.pow(1 - progress, 1.4);
+
+                    const speedMag = Math.hypot(this.vx, this.vy) || 1;
+                    const tailX = this.x - (this.vx / speedMag) * this.length;
+                    const tailY = this.y - (this.vy / speedMag) * this.length;
+
+                    ctx.save();
+                    const grad = ctx.createLinearGradient(this.x, this.y, tailX, tailY);
+                    if (this.warm) {
+                        grad.addColorStop(0, `rgba(255, 248, 225, ${0.9 * alpha})`);
+                        grad.addColorStop(0.35, `rgba(245, 203, 125, ${0.45 * alpha})`);
+                        grad.addColorStop(1, 'rgba(245, 203, 125, 0)');
+                    } else {
+                        grad.addColorStop(0, `rgba(248, 250, 252, ${0.85 * alpha})`);
+                        grad.addColorStop(0.4, `rgba(199, 210, 254, ${0.35 * alpha})`);
+                        grad.addColorStop(1, 'rgba(199, 210, 254, 0)');
+                    }
+
+                    ctx.beginPath();
+                    ctx.moveTo(this.x, this.y);
+                    ctx.lineTo(tailX, tailY);
+                    ctx.strokeStyle = grad;
+                    ctx.lineWidth = 1.8;
+                    ctx.lineCap = 'round';
+                    ctx.stroke();
+
+                    // 머리 부분 미세한 빛점
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, 1.7, 0, Math.PI * 2);
+                    ctx.fillStyle = `rgba(255, 252, 242, ${alpha})`;
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                get done() {
+                    return this.life >= this.maxLife;
+                }
+            }
+
             let fireworkSpawnTimer = 0;
 
             function launchSalvo(count = 3) {
@@ -800,6 +869,22 @@
                     particles[i].draw();
                     if (particles[i].alpha <= 0) particles.splice(i, 1);
                 }
+
+                if (!isCelebrating) {
+                shootingStarTimer++;
+                if (shootingStarTimer >= nextShootingStarFrames && shootingStars.length < 2) {
+                    shootingStarTimer = 0;
+                    nextShootingStarFrames = 300 + Math.floor(Math.random() * 480); // 약 5~13초 간격
+                    shootingStars.push(new ShootingStar());
+                }
+            }
+
+            for (let i = shootingStars.length - 1; i >= 0; i--) {
+                shootingStars[i].update();
+                shootingStars[i].draw();
+                if (shootingStars[i].done) shootingStars.splice(i, 1);
+            }
+
 
                 requestAnimationFrame(renderLoop);
             }
