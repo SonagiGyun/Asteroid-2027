@@ -404,9 +404,8 @@
                 ensureAudioContext();
                 exitPreviewMode();
 
-                const previewDurationMs = 16000; // 10초 카운트다운 + 약 6초 불꽃놀이
+                const previewDurationMs = 16000;
                 previewStartedAt = Date.now();
-                // 10이 바로 보이도록 TARGET_TIMESTAMP - 9950 기준 오프셋
                 previewOffsetMs = (TARGET_TIMESTAMP - 9950) - previewStartedAt;
                 isPreviewMode = false;
                 isCelebrating = false;
@@ -558,7 +557,10 @@
             const particles = [];
             const shootingStars = [];
             let shootingStarTimer = 0;
-            let nextShootingStarFrames = 260 + Math.floor(Math.random() * 340); // 약 4~10초 간격
+            let nextShootingStarFrames = 260 + Math.floor(Math.random() * 340);
+
+            let fireworkLaunchCount = 0;
+            let ram2027PointsCache = null;
 
             const FIREWORK_PALETTES = [
                 ['#fff8e7', '#f5cb7d', '#d4a24c', '#ffdfa0'],
@@ -567,6 +569,86 @@
                 ['#e0e7ff', '#c7d2fe', '#a5b4fc', '#f5d0fe'],
                 ['#f8fafc', '#fde68a', '#c4b5fd', '#ffffff']
             ];
+
+            // Offscreen sampled "Red Ram + 2027" targets with trail-friendly density
+            function getRam2027Points() {
+                if (ram2027PointsCache) return ram2027PointsCache;
+
+                const off = document.createElement('canvas');
+                off.width = 240;
+                off.height = 176;
+                const octx = off.getContext('2d');
+
+                // Red Ram silhouette (body, head, legs)
+                octx.fillStyle = '#ef4444';
+                octx.beginPath();
+                octx.moveTo(66, 74);
+                octx.quadraticCurveTo(92, 46, 142, 62);
+                octx.quadraticCurveTo(176, 72, 182, 116);
+                octx.lineTo(170, 118);
+                octx.lineTo(152, 94);
+                octx.lineTo(126, 120);
+                octx.lineTo(114, 120);
+                octx.lineTo(106, 96);
+                octx.lineTo(86, 122);
+                octx.lineTo(74, 120);
+                octx.lineTo(72, 92);
+                octx.quadraticCurveTo(58, 86, 66, 74);
+                octx.closePath();
+                octx.fill();
+
+                // Curly fleece & tail
+                octx.beginPath();
+                octx.arc(84, 58, 15, 0, Math.PI * 2);
+                octx.arc(102, 54, 13, 0, Math.PI * 2);
+                octx.arc(166, 72, 10, 0, Math.PI * 2);
+                octx.fill();
+
+                // Cream-white spiral horn & hoof accents
+                octx.strokeStyle = '#fff5e4';
+                octx.lineWidth = 6.5;
+                octx.lineCap = 'round';
+                octx.beginPath();
+                octx.arc(114, 74, 15, Math.PI * 0.85, Math.PI * 2.35);
+                octx.stroke();
+
+                octx.fillStyle = '#fff5e4';
+                octx.fillRect(74, 117, 12, 4);
+                octx.fillRect(114, 117, 12, 4);
+
+                // 2027 lettering
+                octx.fillStyle = '#ff6b6b';
+                octx.font = '700 30px Inter, sans-serif';
+                octx.textAlign = 'center';
+                octx.textBaseline = 'middle';
+                octx.fillText('2027', 120, 149);
+
+                const img = octx.getImageData(0, 0, off.width, off.height).data;
+                const points = [];
+                const step = 5;
+
+                for (let y = 0; y < off.height; y += step) {
+                    for (let x = 0; x < off.width; x += step) {
+                        const idx = (y * off.width + x) * 4;
+                        if (img[idx + 3] > 100) {
+                            points.push({
+                                tx: (x - off.width / 2) * 1.28,
+                                ty: (y - off.height / 2) * 1.28,
+                                color: `rgb(${img[idx]}, ${img[idx + 1]}, ${img[idx + 2]})`
+                            });
+                        }
+                    }
+                }
+
+                ram2027PointsCache = points;
+                return points;
+            }
+
+            function spawnFireworkRocket(startX, targetY, palette = null, forceRam = false) {
+                fireworkLaunchCount++;
+                const isRam2027 = forceRam || (fireworkLaunchCount % 8 === 0);
+                rockets.push(new Rocket(startX, targetY, palette, isRam2027));
+            }
 
             function resizeCanvas() {
                 width = window.innerWidth;
@@ -612,7 +694,7 @@
             }
 
             class Rocket {
-                constructor(startX, targetY, palette) {
+                constructor(startX, targetY, palette, isRam2027 = false) {
                     this.x = startX;
                     this.y = height + 10;
                     this.targetY = targetY;
@@ -621,6 +703,7 @@
                     const distance = this.y - this.targetY;
                     this.vy = -Math.sqrt(2 * this.gravity * distance) * (0.98 + Math.random() * 0.05);
                     this.palette = palette || FIREWORK_PALETTES[Math.floor(Math.random() * FIREWORK_PALETTES.length)];
+                    this.isRam2027 = isRam2027;
                     this.trail = [];
                     this.exploded = false;
                 }
@@ -646,25 +729,40 @@
                         const ratio = (i + 1) / this.trail.length;
                         ctx.beginPath();
                         ctx.arc(pt.x, pt.y, 2.0 * ratio, 0, Math.PI * 2);
-                        ctx.fillStyle = `rgba(255, 232, 185, ${ratio * 0.72})`;
+                        ctx.fillStyle = this.isRam2027
+                            ? `rgba(255, 130, 130, ${ratio * 0.78})`
+                            : `rgba(255, 232, 185, ${ratio * 0.72})`;
                         ctx.fill();
                     }
                     ctx.beginPath();
                     ctx.arc(this.x, this.y, 2.4, 0, Math.PI * 2);
                     ctx.fillStyle = '#fff9eb';
                     ctx.shadowBlur = 14;
-                    ctx.shadowColor = '#f5cb7d';
+                    ctx.shadowColor = this.isRam2027 ? '#ef4444' : '#f5cb7d';
                     ctx.fill();
                     ctx.restore();
                 }
 
                 explode() {
-                    const count = 68 + Math.floor(Math.random() * 48);
-                    const isRing = Math.random() > 0.72;
                     if (isSoundEnabled) {
-                        playFireworkPop(0.75 + Math.random() * 0.35);
+                        playFireworkPop(this.isRam2027 ? 1.05 : 0.75 + Math.random() * 0.35);
                     }
 
+                    if (this.isRam2027) {
+                        const pts = getRam2027Points();
+                        for (let i = 0; i < pts.length; i++) {
+                            const pt = pts[i];
+                            particles.push(new Particle(this.x, this.y, 0, 0, pt.color, {
+                                isRamTrail: true,
+                                targetX: this.x + pt.tx,
+                                targetY: this.y + pt.ty
+                            }));
+                        }
+                        return;
+                    }
+
+                    const count = 68 + Math.floor(Math.random() * 48);
+                    const isRing = Math.random() > 0.72;
                     for (let i = 0; i < count; i++) {
                         const angle = isRing
                             ? (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.08
@@ -679,24 +777,56 @@
             }
 
             class Particle {
-                constructor(x, y, angle, speed, color) {
+                constructor(x, y, angle, speed, color, opts = {}) {
+                    this.isRamTrail = Boolean(opts.isRamTrail);
                     this.x = x;
                     this.y = y;
-                    this.vx = Math.cos(angle) * speed;
-                    this.vy = Math.sin(angle) * speed;
                     this.color = color;
                     this.alpha = 1;
-                    this.decay = Math.random() * 0.007 + 0.0055;
-                    this.friction = 0.974;
-                    this.gravity = 0.03;
-                    this.size = Math.random() * 2 + 1.1;
-                    this.trail = [];
                     this.shimmer = Math.random() > 0.55;
+
+                    if (this.isRamTrail) {
+                        this.targetX = opts.targetX;
+                        this.targetY = opts.targetY;
+                        this.age = 0;
+                        this.convergeFrames = 14;
+                        this.holdFrames = 16; // short hold so the embers melt into long trails
+                        this.vx = (Math.random() - 0.5) * 0.55;
+                        this.vy = (Math.random() - 0.5) * 0.45;
+                        this.decay = Math.random() * 0.0013 + 0.0024;
+                        this.friction = 0.985;
+                        this.gravity = 0.022;
+                        this.size = Math.random() * 1.2 + 1.4;
+                        this.maxTrail = 34;
+                    } else {
+                        this.vx = Math.cos(angle) * speed;
+                        this.vy = Math.sin(angle) * speed;
+                        this.decay = Math.random() * 0.007 + 0.0055;
+                        this.friction = 0.974;
+                        this.gravity = 0.03;
+                        this.size = Math.random() * 2 + 1.1;
+                        this.maxTrail = 9;
+                    }
+                    this.trail = [];
                 }
 
                 update() {
                     this.trail.push({ x: this.x, y: this.y });
-                    if (this.trail.length > 9) this.trail.shift();
+                    if (this.trail.length > this.maxTrail) this.trail.shift();
+
+                    if (this.isRamTrail) {
+                        this.age++;
+                        if (this.age <= this.convergeFrames) {
+                            this.x += (this.targetX - this.x) * 0.19;
+                            this.y += (this.targetY - this.y) * 0.19;
+                            return;
+                        }
+                        if (this.age <= this.convergeFrames + this.holdFrames) {
+                            this.x += (Math.random() - 0.5) * 0.45;
+                            this.y += (Math.random() - 0.5) * 0.35;
+                            return;
+                        }
+                    }
 
                     this.vx *= this.friction;
                     this.vy *= this.friction;
@@ -712,6 +842,11 @@
                     ctx.save();
                     ctx.globalAlpha = Math.max(0, this.alpha * flicker);
 
+                    if (this.isRamTrail) {
+                        ctx.shadowBlur = 8;
+                        ctx.shadowColor = 'rgba(255, 224, 196, 0.45)';
+                    }
+
                     if (this.trail.length > 1) {
                         ctx.beginPath();
                         ctx.moveTo(this.trail[0].x, this.trail[0].y);
@@ -719,7 +854,7 @@
                             ctx.lineTo(this.trail[i].x, this.trail[i].y);
                         }
                         ctx.strokeStyle = this.color;
-                        ctx.lineWidth = this.size * 0.85;
+                        ctx.lineWidth = this.isRamTrail ? this.size * 1.05 : this.size * 0.85;
                         ctx.lineCap = 'round';
                         ctx.stroke();
                     }
@@ -736,7 +871,7 @@
                 constructor() {
                     this.x = width * (0.15 + Math.random() * 0.7);
                     this.y = height * (0.04 + Math.random() * 0.25);
-                    const angle = (Math.PI / 180) * (28 + Math.random() * 18); // 우하향 대각선
+                    const angle = (Math.PI / 180) * (28 + Math.random() * 18);
                     const speed = 11 + Math.random() * 7;
                     this.vx = Math.cos(angle) * speed;
                     this.vy = Math.sin(angle) * speed;
@@ -756,7 +891,6 @@
                     const progress = this.life / this.maxLife;
                     if (progress >= 1) return;
 
-                    // 등장과 소멸을 부드럽게
                     const alpha = progress < 0.2
                         ? progress / 0.2
                         : Math.pow(1 - progress, 1.4);
@@ -785,7 +919,6 @@
                     ctx.lineCap = 'round';
                     ctx.stroke();
 
-                    // 머리 부분 미세한 빛점
                     ctx.beginPath();
                     ctx.arc(this.x, this.y, 1.7, 0, Math.PI * 2);
                     ctx.fillStyle = `rgba(255, 252, 242, ${alpha})`;
@@ -805,7 +938,7 @@
                     const startX = width * (0.18 + Math.random() * 0.64);
                     const targetY = height * (0.14 + Math.random() * 0.34);
                     setTimeout(() => {
-                        rockets.push(new Rocket(startX, targetY));
+                        spawnFireworkRocket(startX, targetY);
                     }, i * 680 + Math.random() * 260);
                 }
             }
@@ -853,7 +986,7 @@
                         for (let i = 0; i < batch; i++) {
                             const startX = width * (0.12 + Math.random() * 0.76);
                             const targetY = height * (0.12 + Math.random() * 0.36);
-                            rockets.push(new Rocket(startX, targetY));
+                            spawnFireworkRocket(startX, targetY);
                         }
                     }
                 }
@@ -871,20 +1004,19 @@
                 }
 
                 if (!isCelebrating) {
-                shootingStarTimer++;
-                if (shootingStarTimer >= nextShootingStarFrames && shootingStars.length < 2) {
-                    shootingStarTimer = 0;
-                    nextShootingStarFrames = 480 + Math.floor(Math.random() * 480); // 약 8~16초 간격
-                    shootingStars.push(new ShootingStar());
+                    shootingStarTimer++;
+                    if (shootingStarTimer >= nextShootingStarFrames && shootingStars.length < 2) {
+                        shootingStarTimer = 0;
+                        nextShootingStarFrames = 480 + Math.floor(Math.random() * 480);
+                        shootingStars.push(new ShootingStar());
+                    }
                 }
-            }
 
-            for (let i = shootingStars.length - 1; i >= 0; i--) {
-                shootingStars[i].update();
-                shootingStars[i].draw();
-                if (shootingStars[i].done) shootingStars.splice(i, 1);
-            }
-
+                for (let i = shootingStars.length - 1; i >= 0; i--) {
+                    shootingStars[i].update();
+                    shootingStars[i].draw();
+                    if (shootingStars[i].done) shootingStars.splice(i, 1);
+                }
 
                 requestAnimationFrame(renderLoop);
             }
