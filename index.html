@@ -571,69 +571,45 @@
             ];
 
             // Offscreen sampled "Red Ram + 2027" targets with trail-friendly density
+// 1. 이미지 미리 로드 (스크립트 최상단에 추가)
+const ramImage = new Image();
+ramImage.src = 'ram_2027.png'; // 직접 만드신 PNG 파일명
+
+let ram2027PointsCache = null;
+
 function getRam2027Points() {
     if (ram2027PointsCache) return ram2027PointsCache;
+    if (!ramImage.complete || ramImage.naturalWidth === 0) {
+        // 이미지가 아직 안 불려왔을 때를 대비한 기본 폴백 (작은 불꽃)
+        return [{ tx: 0, ty: 0, color: '#ef4444' }];
+    }
 
     const off = document.createElement('canvas');
+    // 이미지 원본 비율에 맞춤 (가로세로 240px 기준)
     off.width = 240;
-    off.height = 176;
+    off.height = 240;
     const octx = off.getContext('2d');
 
-    // Red Ram silhouette (body, head, legs)
-    octx.fillStyle = '#ef4444';
-    octx.beginPath();
-    octx.moveTo(66, 74);
-    octx.quadraticCurveTo(92, 46, 142, 62);
-    octx.quadraticCurveTo(176, 72, 182, 116);
-    octx.lineTo(170, 118);
-    octx.lineTo(152, 94);
-    octx.lineTo(126, 120);
-    octx.lineTo(114, 120);
-    octx.lineTo(106, 96);
-    octx.lineTo(86, 122);
-    octx.lineTo(74, 120);
-    octx.lineTo(72, 92);
-    octx.quadraticCurveTo(58, 86, 66, 74);
-    octx.closePath();
-    octx.fill();
-
-    // Curly fleece & tail
-    octx.beginPath();
-    octx.arc(84, 58, 15, 0, Math.PI * 2);
-    octx.arc(102, 54, 13, 0, Math.PI * 2);
-    octx.arc(166, 72, 10, 0, Math.PI * 2);
-    octx.fill();
-
-    // Cream-white spiral horn & hoof accents
-    octx.strokeStyle = '#fff7ed';
-    octx.lineWidth = 7;
-    octx.lineCap = 'round';
-    octx.beginPath();
-    octx.arc(114, 74, 15, Math.PI * 0.85, Math.PI * 2.35);
-    octx.stroke();
-
-    octx.fillStyle = '#fff7ed';
-    octx.fillRect(74, 117, 12, 4.5);
-    octx.fillRect(114, 117, 12, 4.5);
-
-    // Crisp 2027 lettering
-    octx.fillStyle = '#ff7a7a';
-    octx.font = '700 32px Inter, sans-serif';
-    octx.textAlign = 'center';
-    octx.textBaseline = 'middle';
-    octx.fillText('2027', 120, 149);
+    // 투명 캔버스에 직접 제작한 이미지 그리기
+    octx.drawImage(ramImage, 0, 0, off.width, off.height);
 
     const img = octx.getImageData(0, 0, off.width, off.height).data;
     const points = [];
-    const step = 6;
+    
+    // step: 입자 간격 (5~6이 선명하면서도 가볍습니다)
+    const step = 5; 
 
     for (let y = 0; y < off.height; y += step) {
         for (let x = 0; x < off.width; x += step) {
             const idx = (y * off.width + x) * 4;
-            if (img[idx + 3] > 120) {
+            const alpha = img[idx + 3];
+            
+            // 투명하지 않은 픽셀만 추출
+            if (alpha > 120) {
                 points.push({
-                    tx: (x - off.width / 2) * 2.64,
-                    ty: (y - off.height / 2) * 2.64,
+                    // 곱하는 숫자(2.4)로 터졌을 때의 폭죽 크기 조절 가능
+                    tx: (x - off.width / 2) * 2.4,
+                    ty: (y - off.height / 2) * 2.4,
                     color: `rgb(${img[idx]}, ${img[idx + 1]}, ${img[idx + 2]})`
                 });
             }
