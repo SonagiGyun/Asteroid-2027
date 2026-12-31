@@ -182,7 +182,7 @@
             </svg>
             <span class="h-[1px] w-6 sm:w-10 bg-gradient-to-l from-transparent to-amber-200/50"></span>
         </div>
-        <h1 id="asteroid-header" class="asteroid-title font-display text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-semibold tracking-widest uppercase text-center">
+        <h1 id="asteroid-header" class="asteroid-title font-display text-5xl sm:text-6xl md:text-7xl lg:text-8xl font-semibold tracking-widest uppercase text-center">
             ASTEROID
         </h1>
         <p class="mt-2 text-[10px] sm:text-xs tracking-[0.35em] uppercase text-slate-300/60 font-numeric">
@@ -969,7 +969,7 @@
                     shootingStarTimer++;
                     if (shootingStarTimer >= nextShootingStarFrames && shootingStars.length < 2) {
                         shootingStarTimer = 0;
-                        nextShootingStarFrames = 480 + Math.floor(Math.random() * 480);
+                        nextShootingStarFrames = 340 + Math.floor(Math.random() * 340);
                         shootingStars.push(new ShootingStar());
                     }
                 }
