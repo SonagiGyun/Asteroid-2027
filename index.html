@@ -348,7 +348,7 @@
                 <div class="celestial-divider mt-8 sm:mt-10"></div>
                 <button id="back-to-2027-btn" type="button"
                     class="stage-switch-btn mt-6 px-5 py-2.5 rounded-full text-xs sm:text-sm font-medium tracking-wider cursor-pointer">
-                    ← 2027 기념촬영 화면으로
+                    ← 2027 기념 화면으로
                 </button>
             </div>
         </section>
@@ -465,7 +465,11 @@
                 digitSix.style.transition = 'none';
                 digitSeven.style.transition = 'none';
                 digitSix.className = 'slot-digit-layer settled';
+                digitSix.style.transform = '';
+                digitSix.style.opacity = '';
                 digitSeven.className = 'slot-digit-layer enter-from-below absolute inset-0';
+                digitSeven.style.transform = '';
+                digitSeven.style.opacity = '';
                 slotReelBox?.classList.remove('slot-burst');
 
                 requestAnimationFrame(() => {
@@ -504,11 +508,21 @@
                     digitSix.style.transition = 'none';
                     digitSeven.style.transition = 'none';
                     digitSix.className = 'slot-digit-layer exit-up';
-                    digitSeven.className = 'slot-digit-layer settled';
+                    digitSix.style.transform = 'translateY(-108%)';
+                    digitSix.style.opacity = '0';
+
+                    digitSeven.className = 'slot-digit-layer settled absolute inset-0';
+                    digitSeven.style.transform = 'translateY(0)';
+                    digitSeven.style.opacity = '1';
+
                     requestAnimationFrame(() => {
                         requestAnimationFrame(() => {
                             digitSix.style.transition = '';
                             digitSeven.style.transition = '';
+                            digitSix.style.transform = '';
+                            digitSix.style.opacity = '';
+                            digitSeven.style.transform = '';
+                            digitSeven.style.opacity = '';
                         });
                     });
                 }
@@ -805,7 +819,7 @@
             const particles = [];
             const shootingStars = [];
             let shootingStarTimer = 0;
-            let nextShootingStarFrames = 260 + Math.floor(Math.random() * 340);
+            let nextShootingStarFrames = 240 + Math.floor(Math.random() * 240);
 
             let fireworkLaunchCount = 0;
             let ram2027PointsCache = null;
@@ -1219,7 +1233,7 @@
                     shootingStarTimer++;
                     if (shootingStarTimer >= nextShootingStarFrames && shootingStars.length < 2) {
                         shootingStarTimer = 0;
-                        nextShootingStarFrames = 480 + Math.floor(Math.random() * 480);
+                        nextShootingStarFrames = 240 + Math.floor(Math.random() * 240);
                         shootingStars.push(new ShootingStar());
                     }
                 }
