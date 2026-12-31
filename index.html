@@ -558,7 +558,7 @@
             const particles = [];
             const shootingStars = [];
             let shootingStarTimer = 0;
-            let nextShootingStarFrames = 480 + Math.floor(Math.random() * 480); // 약 8~16초 간격
+            let nextShootingStarFrames = 260 + Math.floor(Math.random() * 340); // 약 4~10초 간격
 
             const FIREWORK_PALETTES = [
                 ['#fff8e7', '#f5cb7d', '#d4a24c', '#ffdfa0'],
@@ -874,7 +874,7 @@
                 shootingStarTimer++;
                 if (shootingStarTimer >= nextShootingStarFrames && shootingStars.length < 2) {
                     shootingStarTimer = 0;
-                    nextShootingStarFrames = 300 + Math.floor(Math.random() * 480); // 약 5~13초 간격
+                    nextShootingStarFrames = 480 + Math.floor(Math.random() * 480); // 약 8~16초 간격
                     shootingStars.push(new ShootingStar());
                 }
             }
