@@ -570,53 +570,46 @@
                 ['#f8fafc', '#fde68a', '#c4b5fd', '#ffffff']
             ];
 
-            // Offscreen sampled "Red Ram + 2027" targets with trail-friendly density
-// 1. 이미지 미리 로드 (스크립트 최상단에 추가)
-const ramImage = new Image();
-ramImage.src = 'ram_2027.png'; // 직접 만드신 PNG 파일명
+            const ramImage = new Image();
+            ramImage.onload = () => {
+                ram2027PointsCache = null;
+            };
+            ramImage.src = 'ram_2027.png';
 
-function getRam2027Points() {
-    if (ram2027PointsCache) return ram2027PointsCache;
-    if (!ramImage.complete || ramImage.naturalWidth === 0) {
-        // 이미지가 아직 안 불려왔을 때를 대비한 기본 폴백 (작은 불꽃)
-        return [{ tx: 0, ty: 0, color: '#ef4444' }];
-    }
+            function getRam2027Points() {
+                if (ram2027PointsCache) return ram2027PointsCache;
+                if (!ramImage.complete || ramImage.naturalWidth === 0) {
+                    return [{ tx: 0, ty: 0, color: '#ef4444' }];
+                }
 
-    const off = document.createElement('canvas');
-    // 이미지 원본 비율에 맞춤 (가로세로 240px 기준)
-    off.width = 240;
-    off.height = 240;
-    const octx = off.getContext('2d');
+                const off = document.createElement('canvas');
+                off.width = 240;
+                off.height = 240;
+                const octx = off.getContext('2d');
 
-    // 투명 캔버스에 직접 제작한 이미지 그리기
-    octx.drawImage(ramImage, 0, 0, off.width, off.height);
+                octx.drawImage(ramImage, 0, 0, off.width, off.height);
 
-    const img = octx.getImageData(0, 0, off.width, off.height).data;
-    const points = [];
-    
-    // step: 입자 간격 (5~6이 선명하면서도 가볍습니다)
-    const step = 5; 
+                const img = octx.getImageData(0, 0, off.width, off.height).data;
+                const points = [];
+                const step = 5;
 
-    for (let y = 0; y < off.height; y += step) {
-        for (let x = 0; x < off.width; x += step) {
-            const idx = (y * off.width + x) * 4;
-            const alpha = img[idx + 3];
-            
-            // 투명하지 않은 픽셀만 추출
-            if (alpha > 120) {
-                points.push({
-                    // 곱하는 숫자(2.4)로 터졌을 때의 폭죽 크기 조절 가능
-                    tx: (x - off.width / 2) * 2.4,
-                    ty: (y - off.height / 2) * 2.4,
-                    color: `rgb(${img[idx]}, ${img[idx + 1]}, ${img[idx + 2]})`
-                });
+                for (let y = 0; y < off.height; y += step) {
+                    for (let x = 0; x < off.width; x += step) {
+                        const idx = (y * off.width + x) * 4;
+                        const alpha = img[idx + 3];
+                        if (alpha > 120) {
+                            points.push({
+                                tx: (x - off.width / 2) * 2.4,
+                                ty: (y - off.height / 2) * 2.4,
+                                color: `rgb(${img[idx]}, ${img[idx + 1]}, ${img[idx + 2]})`
+                            });
+                        }
+                    }
+                }
+
+                ram2027PointsCache = points;
+                return points;
             }
-        }
-    }
-
-    ram2027PointsCache = points;
-    return points;
-}
 
             function spawnFireworkRocket(startX, targetY, palette = null, forceRam = false) {
                 fireworkLaunchCount++;
@@ -750,91 +743,91 @@ function getRam2027Points() {
                 }
             }
 
-class Particle {
-    constructor(x, y, angle, speed, color, opts = {}) {
-        this.isRamTrail = Boolean(opts.isRamTrail);
-        this.x = x;
-        this.y = y;
-        this.color = color;
-        this.alpha = 1;
-        this.shimmer = Math.random() > 0.65;
+            class Particle {
+                constructor(x, y, angle, speed, color, opts = {}) {
+                    this.isRamTrail = Boolean(opts.isRamTrail);
+                    this.x = x;
+                    this.y = y;
+                    this.color = color;
+                    this.alpha = 1;
+                    this.shimmer = Math.random() > 0.65;
 
-        if (this.isRamTrail) {
-            this.targetX = opts.targetX;
-            this.targetY = opts.targetY;
-            this.age = 0;
-            this.convergeFrames = 12;
-            this.holdFrames = 88;
-            this.vx = (Math.random() - 0.5) * 0.25;
-            this.vy = (Math.random() - 0.5) * 0.2;
-            this.decay = Math.random() * 0.0012 + 0.0032;
-            this.friction = 0.975;
-            this.gravity = 0.015;
-            this.size = 2.8;
-            this.maxTrail = 5;
-        } else {
-            this.vx = Math.cos(angle) * speed;
-            this.vy = Math.sin(angle) * speed;
-            this.decay = Math.random() * 0.007 + 0.0055;
-            this.friction = 0.974;
-            this.gravity = 0.03;
-            this.size = Math.random() * 2 + 1.1;
-            this.maxTrail = 9;
-        }
-        this.trail = [];
-    }
+                    if (this.isRamTrail) {
+                        this.targetX = opts.targetX;
+                        this.targetY = opts.targetY;
+                        this.age = 0;
+                        this.convergeFrames = 12;
+                        this.holdFrames = 88;
+                        this.vx = (Math.random() - 0.5) * 0.25;
+                        this.vy = (Math.random() - 0.5) * 0.2;
+                        this.decay = Math.random() * 0.0012 + 0.0032;
+                        this.friction = 0.975;
+                        this.gravity = 0.015;
+                        this.size = 2.8;
+                        this.maxTrail = 5;
+                    } else {
+                        this.vx = Math.cos(angle) * speed;
+                        this.vy = Math.sin(angle) * speed;
+                        this.decay = Math.random() * 0.007 + 0.0055;
+                        this.friction = 0.974;
+                        this.gravity = 0.03;
+                        this.size = Math.random() * 2 + 1.1;
+                        this.maxTrail = 9;
+                    }
+                    this.trail = [];
+                }
 
-    update() {
-        this.trail.push({ x: this.x, y: this.y });
-        if (this.trail.length > this.maxTrail) this.trail.shift();
+                update() {
+                    this.trail.push({ x: this.x, y: this.y });
+                    if (this.trail.length > this.maxTrail) this.trail.shift();
 
-        if (this.isRamTrail) {
-            this.age++;
-            if (this.age <= this.convergeFrames) {
-                this.x += (this.targetX - this.x) * 0.26;
-                this.y += (this.targetY - this.y) * 0.26;
-                return;
+                    if (this.isRamTrail) {
+                        this.age++;
+                        if (this.age <= this.convergeFrames) {
+                            this.x += (this.targetX - this.x) * 0.26;
+                            this.y += (this.targetY - this.y) * 0.26;
+                            return;
+                        }
+                        if (this.age <= this.convergeFrames + this.holdFrames) {
+                            this.x += (this.targetX - this.x) * 0.12;
+                            this.y += (this.targetY - this.y) * 0.12;
+                            return;
+                        }
+                    }
+
+                    this.vx *= this.friction;
+                    this.vy *= this.friction;
+                    this.vy += this.gravity;
+                    this.x += this.vx;
+                    this.y += this.vy;
+                    this.alpha -= this.decay;
+                }
+
+                draw() {
+                    if (this.alpha <= 0) return;
+                    const flicker = (!this.isRamTrail && this.shimmer) ? (0.72 + Math.random() * 0.28) : 1;
+                    ctx.save();
+                    ctx.globalAlpha = Math.max(0, this.alpha * flicker);
+
+                    if (this.trail.length > 1) {
+                        ctx.beginPath();
+                        ctx.moveTo(this.trail[0].x, this.trail[0].y);
+                        for (let i = 1; i < this.trail.length; i++) {
+                            ctx.lineTo(this.trail[i].x, this.trail[i].y);
+                        }
+                        ctx.strokeStyle = this.color;
+                        ctx.lineWidth = this.isRamTrail ? this.size * 0.7 : this.size * 0.85;
+                        ctx.lineCap = 'round';
+                        ctx.stroke();
+                    }
+
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                    ctx.fillStyle = this.color;
+                    ctx.fill();
+                    ctx.restore();
+                }
             }
-            if (this.age <= this.convergeFrames + this.holdFrames) {
-                this.x += (this.targetX - this.x) * 0.12;
-                this.y += (this.targetY - this.y) * 0.12;
-                return;
-            }
-        }
-
-        this.vx *= this.friction;
-        this.vy *= this.friction;
-        this.vy += this.gravity;
-        this.x += this.vx;
-        this.y += this.vy;
-        this.alpha -= this.decay;
-    }
-
-    draw() {
-        if (this.alpha <= 0) return;
-        const flicker = (!this.isRamTrail && this.shimmer) ? (0.72 + Math.random() * 0.28) : 1;
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, this.alpha * flicker);
-
-        if (this.trail.length > 1) {
-            ctx.beginPath();
-            ctx.moveTo(this.trail[0].x, this.trail[0].y);
-            for (let i = 1; i < this.trail.length; i++) {
-                ctx.lineTo(this.trail[i].x, this.trail[i].y);
-            }
-            ctx.strokeStyle = this.color;
-            ctx.lineWidth = this.isRamTrail ? this.size * 0.7 : this.size * 0.85;
-            ctx.lineCap = 'round';
-            ctx.stroke();
-        }
-
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
-        ctx.fillStyle = this.color;
-        ctx.fill();
-        ctx.restore();
-    }
-}
 
             class ShootingStar {
                 constructor() {
