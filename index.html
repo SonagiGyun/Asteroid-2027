@@ -165,6 +165,17 @@
             height: 1px;
             background: linear-gradient(90deg, transparent, rgba(245, 203, 125, 0.65), transparent);
         }
+        
+        @keyframes slotPopBurst {
+            0% { transform: scale(1); filter: brightness(1); }
+            35% { transform: scale(1.12); filter: brightness(1.45); }
+            100% { transform: scale(1); filter: brightness(1); }
+        }
+
+        .slot-burst {
+            animation: slotPopBurst 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
     </style>
 </head>
 <body class="relative flex flex-col items-center justify-between min-h-screen">
@@ -242,6 +253,15 @@
             </p>
         </section>
 
+        <section id="slot-transition-stage" class="stage-panel stage-hidden absolute inset-0 flex flex-col items-center justify-center px-6 text-center pointer-events-none">
+            <div id="slot-reel-box" class="flex items-center justify-center gap-2 sm:gap-4 font-numeric font-extralight text-[96px] sm:text-[156px] md:text-[204px] leading-none tracking-tight text-amber-50 drop-shadow-[0_0_45px_rgba(251,191,36,0.55)]">
+                <span class="slot-digit" data-target="2">2</span>
+                <span class="slot-digit" data-target="0">0</span>
+                <span class="slot-digit" data-target="2">2</span>
+                <span class="slot-digit" data-target="7">6</span>
+            </div>
+        </section>
+        
         <section id="celebration-stage" class="stage-panel stage-hidden absolute inset-0 flex flex-col items-center justify-center px-6 sm:px-10 text-center">
             <div class="max-w-3xl mx-auto flex flex-col items-center">
                 <div class="celestial-divider mb-7 sm:mb-9"></div>
@@ -312,6 +332,11 @@
             const iconMuted = document.getElementById('icon-muted');
             const iconUnmuted = document.getElementById('icon-unmuted');
 
+            const slotStage = document.getElementById('slot-transition-stage');
+            const slotReelBox = document.getElementById('slot-reel-box');
+            const slotDigits = Array.from(document.querySelectorAll('.slot-digit'));
+            let slotTransitionTimerIds = [];
+            
             let isCelebrating = false;
             let isPreviewMode = false;
             let isSoundEnabled = false;
@@ -341,6 +366,80 @@
                 previewOffsetMs = null;
             }
 
+            function clearSlotTimers() {
+                slotTransitionTimerIds.forEach(id => clearTimeout(id));
+                slotTransitionTimerIds = [];
+            }
+
+            function runJackpotTransition(fromPreview, onComplete) {
+                clearSlotTimers();
+
+                // 초기값 2026 세팅 및 페이드인
+                const initial = ['2', '0', '2', '6'];
+                slotDigits.forEach((el, idx) => {
+                    el.textContent = initial[idx];
+                    el.style.transform = 'translateY(0)';
+                    el.style.opacity = '1';
+                });
+                slotReelBox.classList.remove('slot-burst');
+
+                slotStage.classList.remove('stage-hidden');
+                slotStage.classList.add('stage-visible');
+
+                // 자릿수별 잭팟 롤링 후 2027 고정 (약 1.8초 소요)
+                const lockDelays = [550, 880, 1220, 1650];
+                const intervals = [];
+
+                slotDigits.forEach((el, idx) => {
+                    const target = el.dataset.target;
+                    if (idx < 3 && target === initial[idx]) return; // 202 -> 202 유지, 마지막 자리 집중 롤링
+
+                    let step = 0;
+                    const spinId = setInterval(() => {
+                        step++;
+                        el.textContent = String((6 + step) % 10);
+                        el.style.transform = `translateY(${step % 2 === 0 ? '-6px' : '6px'})`;
+                    }, 75);
+                    intervals.push(spinId);
+
+                    const stopId = setTimeout(() => {
+                        clearInterval(spinId);
+                        el.textContent = target;
+                        el.style.transform = 'translateY(0)';
+                    }, lockDelays[idx]);
+                    slotTransitionTimerIds.push(stopId);
+                });
+
+                // 2027 완성 시점: 팡 터뜨리기
+                const burstId = setTimeout(() => {
+                    intervals.forEach(clearInterval);
+                    slotReelBox.classList.add('slot-burst');
+                    launchSalvo(4);
+                    if (isSoundEnabled) playFireworkPop(1.25);
+
+                    // 중앙에서 흩어지는 짧은 골드 스파크
+                    for (let i = 0; i < 48; i++) {
+                        const angle = (i / 48) * Math.PI * 2 + (Math.random() - 0.5) * 0.15;
+                        const speed = 2.5 + Math.random() * 5.2;
+                        const color = i % 3 === 0 ? '#ef4444' : '#fbbf24';
+                        particles.push(new Particle(width * 0.5, height * 0.46, angle, speed, color));
+                    }
+                }, 1720);
+                slotTransitionTimerIds.push(burstId);
+
+                // 페이드아웃 후 축하 페이지 진입
+                const fadeOutId = setTimeout(() => {
+                    slotStage.classList.remove('stage-visible');
+                    slotStage.classList.add('stage-hidden');
+                }, 2550);
+                slotTransitionTimerIds.push(fadeOutId);
+
+                const doneId = setTimeout(() => {
+                    onComplete();
+                }, 3250);
+                slotTransitionTimerIds.push(doneId);
+            }
+            
             function enterCelebrationMode(fromPreview = false) {
                 if (isCelebrating) return;
                 isCelebrating = true;
@@ -353,21 +452,30 @@
                 countdownStage.classList.remove('stage-visible');
                 countdownStage.classList.add('stage-hidden');
 
+                previewBtn.textContent = fromPreview ? '카운트다운으로 돌아가기' : '2027년 새해 진행 중';
+
                 if (celebrationTimeoutId) clearTimeout(celebrationTimeoutId);
                 celebrationTimeoutId = setTimeout(() => {
-                    celebrationStage.classList.remove('stage-hidden');
-                    celebrationStage.classList.add('stage-visible');
-                }, 280);
-
-                previewBtn.textContent = fromPreview ? '카운트다운으로 돌아가기' : '2027년 새해 진행 중';
-                launchSalvo(4);
+                    runJackpotTransition(fromPreview, () => {
+                        celebrationStage.classList.remove('stage-hidden');
+                        celebrationStage.classList.add('stage-visible');
+                    });
+                }, 320);
             }
 
             function exitPreviewMode() {
                 clearPreviewTimers();
+                clearSlotTimers();
                 if (celebrationTimeoutId) {
                     clearTimeout(celebrationTimeoutId);
                     celebrationTimeoutId = null;
+                }
+                if (slotStage) {
+                    slotStage.classList.remove('stage-visible');
+                    slotStage.classList.add('stage-hidden');
+                }
+                if (slotReelBox) {
+                    slotReelBox.classList.remove('slot-burst');
                 }
                 lastSecondBeeped = -1;
 
@@ -404,7 +512,7 @@
                 ensureAudioContext();
                 exitPreviewMode();
 
-                const previewDurationMs = 16000;
+                const previewDurationMs = 20000;
                 previewStartedAt = Date.now();
                 previewOffsetMs = (TARGET_TIMESTAMP - 9950) - previewStartedAt;
                 isPreviewMode = false;
