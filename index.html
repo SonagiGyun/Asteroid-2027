@@ -575,8 +575,6 @@
 const ramImage = new Image();
 ramImage.src = 'ram_2027.png'; // 직접 만드신 PNG 파일명
 
-let ram2027PointsCache = null;
-
 function getRam2027Points() {
     if (ram2027PointsCache) return ram2027PointsCache;
     if (!ramImage.complete || ramImage.naturalWidth === 0) {
