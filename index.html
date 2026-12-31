@@ -227,6 +227,39 @@
         body.photo-mode-2027 .host-controls {
             opacity: 0.04;
         }
+        .final-dim-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 4;
+            pointer-events: none;
+            background: radial-gradient(circle at center, rgba(2, 4, 10, 0.28) 0%, rgba(1, 2, 6, 0.84) 78%);
+            opacity: 0;
+            transition: opacity 0.45s ease;
+        }
+        body.final-spotlight-dim .final-dim-overlay {
+            opacity: 1;
+        }
+        body.final-spotlight-dim #sky-backdrop,
+        body.final-spotlight-dim #fx-canvas,
+        body.final-spotlight-dim .vignette {
+            filter: brightness(0.32);
+            transition: filter 0.45s ease;
+        }
+        body.final-spotlight-dim header,
+        body.final-spotlight-dim footer,
+        body.final-spotlight-dim .host-controls,
+        body.final-spotlight-dim #countdown-stage > :not(#final-ten-display) {
+            opacity: 0.14;
+            transition: opacity 0.45s ease;
+        }
+        body.final-spotlight-dim #final-ten-display {
+            position: relative;
+            z-index: 10;
+        }
+        body.final-spotlight-dim #final-ten-number {
+            text-shadow: 0 0 48px rgba(251, 191, 36, 0.95), 0 0 110px rgba(255, 246, 229, 0.45);
+        }
+
         body.photo-mode-2027 .host-controls:hover {
             opacity: 0.95;
         }
@@ -237,6 +270,7 @@
     <div id="sky-backdrop" class="sky-backdrop"></div>
     <canvas id="fx-canvas"></canvas>
     <div class="vignette"></div>
+    <div id="final-dim-overlay" class="final-dim-overlay" aria-hidden="true"></div>
 
     <header class="relative z-10 w-full pt-6 sm:pt-10 md:pt-12 px-6 flex flex-col items-center">
         <div class="flex items-center gap-3 sm:gap-4 mb-2">
@@ -480,6 +514,10 @@
                 });
             }
 
+            function setFinalSpotlightDim(active) {
+                document.body.classList.toggle('final-spotlight-dim', Boolean(active));
+            }
+
             function setSlotNavVisible(visible) {
                 if (!slotNavControls) return;
                 if (visible) {
@@ -549,6 +587,7 @@
 
             function showCelebrationPage() {
                 clearSlotTimers();
+                setFinalSpotlightDim(false);
                 document.body.classList.remove('photo-mode-2027');
                 setSlotNavVisible(false);
 
@@ -598,6 +637,7 @@
 
             function enterCelebrationMode(fromPreview = false) {
                 if (isCelebrating) return;
+                setFinalSpotlightDim(false);
                 isCelebrating = true;
                 isPreviewMode = fromPreview;
                 lastSecondBeeped = -1;
@@ -711,6 +751,7 @@
                 const totalSeconds = Math.ceil(diff / 1000);
 
                 if (totalSeconds <= 10 && totalSeconds > 0) {
+                    setFinalSpotlightDim(totalSeconds <= 5);
                     timerContainer.classList.add('hidden');
                     finalTenDisplay.classList.remove('hidden');
                     finalTenDisplay.classList.add('flex');
@@ -723,6 +764,7 @@
                     return;
                 }
 
+                setFinalSpotlightDim(false);
                 timerContainer.classList.remove('hidden');
                 finalTenDisplay.classList.add('hidden');
                 finalTenDisplay.classList.remove('flex');
